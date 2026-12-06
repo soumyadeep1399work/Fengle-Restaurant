@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { BackHandler, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { colors, fonts, status } from '../theme';
 import Button from '../components/Button';
 import { saveBankAccount } from '../api/menu';
@@ -15,6 +15,14 @@ interface Props {
 
 /** Where the kitchen's payout is sent. Shows what is saved (masked) and lets them add or replace it. */
 export default function BankDetailsScreen({ saved, onSaved, onBack }: Props) {
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      onBack();
+      return true;
+    });
+    return () => sub.remove();
+  }, [onBack]);
+
   const [editing, setEditing] = useState(!saved);
   const [justSaved, setJustSaved] = useState(false);
 

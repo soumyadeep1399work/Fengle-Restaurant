@@ -1,10 +1,11 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
-import { acceptOrder, fetchOrders, markReady, rejectOrder, startPreparing } from '../api/orders';
+import * as Notifications from 'expo-notifications';
+import { acceptOrder, acknowledgeOrder, fetchOrders, markReady, rejectOrder, startPreparing } from '../api/orders';
 import { Order } from '../types';
+import { clearOrderNotifications } from '../utils/orderAlert';
 
-// No push notifications yet (needs FCM + a real build), so new orders are found
-// by polling while the app is open.
+// Push (FCM) wakes the phone for a new order; polling is the backstop that finds orders while the app is open.
 const POLL_MS = 8000;
 
 interface OrdersContextValue {
@@ -21,6 +22,8 @@ interface OrdersContextValue {
   refresh: () => Promise<void>;
   accept: (id: number, unavailableItemIds?: number[]) => Promise<void>;
   reject: (id: number) => Promise<void>;
+  /** The kitchen has seen the order and silenced the alarm. Never throws. */
+  acknowledge: (id: number) => Promise<void>;
   markPreparing: (id: number) => Promise<void>;
   markOrderReady: (id: number) => Promise<void>;
 }
@@ -72,12 +75,32 @@ export function OrdersProvider({ children }: { children: React.ReactNode }) {
     };
   }, [refresh]);
 
+  // A push for a new order (or its reminder, or the rider arriving) refreshes straight away instead of waiting for the next poll,
+  // so the full-screen alert / arrival time appears the moment it arrives; tapping the notification does the same.
+  useEffect(() => {
+    const isOrderPush = (n: Notifications.Notification) => {
+      const type = n.request.content.data?.type;
+      return type === 'new_order' || type === 'new_order_reminder' || type === 'rider_arrived';
+    };
+    const received = Notifications.addNotificationReceivedListener((n) => {
+      if (isOrderPush(n)) refresh();
+    });
+    const tapped = Notifications.addNotificationResponseReceivedListener((r) => {
+      if (isOrderPush(r.notification)) refresh();
+    });
+    return () => {
+      received.remove();
+      tapped.remove();
+    };
+  }, [refresh]);
+
   const dismissAlert = useCallback((id: number) => setAlertQueue((q) => q.filter((x) => x !== id)), []);
 
   const accept = useCallback(
     async (id: number, unavailableItemIds: number[] = []) => {
       await acceptOrder(id, unavailableItemIds);
       dismissAlert(id);
+      clearOrderNotifications();
       await refresh();
     },
     [dismissAlert, refresh]
@@ -87,10 +110,20 @@ export function OrdersProvider({ children }: { children: React.ReactNode }) {
     async (id: number) => {
       await rejectOrder(id);
       dismissAlert(id);
+      clearOrderNotifications();
       await refresh();
     },
     [dismissAlert, refresh]
   );
+
+  const acknowledge = useCallback(async (id: number) => {
+    clearOrderNotifications();
+    try {
+      await acknowledgeOrder(id);
+    } catch {
+      /* the alarm is already off on this phone; the server's reminders just carry on until accept/reject */
+    }
+  }, []);
 
   const markPreparing = useCallback(
     async (id: number) => {
@@ -115,9 +148,9 @@ export function OrdersProvider({ children }: { children: React.ReactNode }) {
     const alertOrder = alertQueue.length ? (orders.find((o) => o.id === alertQueue[0]) ?? null) : null;
     return {
       orders, loading, loadError, newOrders, activeOrders, historyOrders, alertOrder,
-      refresh, accept, reject, markPreparing, markOrderReady,
+      refresh, accept, reject, acknowledge, markPreparing, markOrderReady,
     };
-  }, [orders, loading, loadError, alertQueue, refresh, accept, reject, markPreparing, markOrderReady]);
+  }, [orders, loading, loadError, alertQueue, refresh, accept, reject, acknowledge, markPreparing, markOrderReady]);
 
   return <OrdersContext.Provider value={value}>{children}</OrdersContext.Provider>;
 }

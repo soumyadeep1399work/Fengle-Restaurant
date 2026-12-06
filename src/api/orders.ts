@@ -24,6 +24,7 @@ function mapOrder(o: any): Order {
     createdAt: String(o.created_at),
     preparationStartedAt: o.preparation_started_at ?? null,
     readyAt: o.ready_at ?? null,
+    riderArrivedAt: o.rider_arrived_at ?? null,
     deliveredAt: o.delivered_at ?? null,
     riderAssigned: o.rider_id != null,
     items,
@@ -61,6 +62,14 @@ export function acceptOrder(id: number, unavailableItemIds: number[] = []) {
 /** Rejecting hands the order to the next kitchen, or cancels + refunds if none is left. */
 export function rejectOrder(id: number) {
   return apiFetch<{ message: string; reassigned: boolean }>(`/orders/${id}/reject`, { method: 'POST', body: {} });
+}
+
+/**
+ * Tells the server the kitchen has seen the order and silenced the alarm (stops the reminders and records when). It doesn't
+ * decide the order; accept/reject still do. Best-effort: the caller must never block on it.
+ */
+export function acknowledgeOrder(id: number) {
+  return apiFetch<unknown>(`/orders/${id}/acknowledge`, { method: 'POST', body: {} });
 }
 
 export function startPreparing(id: number) {

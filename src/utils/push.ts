@@ -3,6 +3,7 @@ import Constants, { ExecutionEnvironment } from 'expo-constants';
 import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
 import { apiFetch } from '../api/client';
+import { setupOrderAlertChannel } from './orderAlert';
 
 // Must match the channelId the backend puts on every push (Android 8+ routes
 // notifications by channel; an unknown channel falls back to a silent default).
@@ -56,6 +57,8 @@ export async function registerForPushNotifications(): Promise<void> {
       sound: 'default',
       vibrationPattern: [0, 250, 250, 250],
     });
+
+    await setupOrderAlertChannel();
 
     let { status } = await Notifications.getPermissionsAsync();
     if (status !== 'granted') {

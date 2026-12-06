@@ -3,6 +3,7 @@ import { ActivityIndicator, BackHandler, StyleSheet, Text, View } from 'react-na
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
+import * as Notifications from 'expo-notifications';
 import { useFonts } from 'expo-font';
 import {
   Manrope_400Regular,
@@ -28,6 +29,8 @@ import OrderDetailScreen from './src/screens/OrderDetailScreen';
 import AgreementScreen from './src/screens/AgreementScreen';
 import ItemSheet from './src/components/ItemSheet';
 import DocumentsBanner from './src/components/DocumentsBanner';
+import OnlineSwitch from './src/components/OnlineSwitch';
+import AlertHealthBanner from './src/components/AlertHealthBanner';
 import CategorySheet from './src/components/CategorySheet';
 import TakeoverScreen from './src/screens/TakeoverScreen';
 import { colors, fonts } from './src/theme';
@@ -53,6 +56,23 @@ function Shell() {
   const [categorySheetOpen, setCategorySheetOpen] = useState(false);
   const [menuVersion, setMenuVersion] = useState(0);
   const { alertOrder, newOrders } = useOrders();
+
+  // Tapping the "rider has arrived" notification opens that order, whether the app was open, in the background or closed.
+  useEffect(() => {
+    const open = (r: Notifications.NotificationResponse | null | undefined) => {
+      const data = r?.notification.request.content.data;
+      const id = Number(data?.orderId);
+      if (data?.type === 'rider_arrived' && Number.isFinite(id) && id > 0) setOpenOrderId(id);
+    };
+    const sub = Notifications.addNotificationResponseReceivedListener(open);
+    // A tap that launched the app: only honour a recent one, or an old tap would reopen that order on every start.
+    Notifications.getLastNotificationResponseAsync()
+      .then((r) => {
+        if (r && Date.now() - r.notification.date < 60000) open(r);
+      })
+      .catch(() => {});
+    return () => sub.remove();
+  }, []);
 
   // The takeover waits while an order's detail is open (the flatboard's rule).
   const takeover = alertOrder && openOrderId === null ? alertOrder : null;
@@ -104,6 +124,8 @@ function Shell() {
       <StatusBar style="dark" />
       <SafeAreaView style={styles.flex} edges={['top']}>
         <Text style={styles.title}>{TITLES[tab]}</Text>
+        {tab === 'orders' && <AlertHealthBanner />}
+        {tab === 'orders' && <OnlineSwitch />}
         {/* Nudges the kitchen to upload its KYC / licence documents at partner.fengle.in until they're approved. */}
         {(tab === 'orders' || tab === 'profile') && <DocumentsBanner />}
         {tab === 'orders' && <OrdersScreen onOpenOrder={setOpenOrderId} />}

@@ -10,7 +10,7 @@
     "backgroundColor": "#4B18A6",
     "android": {
       "package": "com.fengle.restaurant",
-      "versionCode": 5,
+      "versionCode": 7,
       "adaptiveIcon": {
         "backgroundColor": "#4B18A6",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -51,7 +51,8 @@
         {
           "icon": "./assets/fengle-wordmark.png",
           "color": "#4B18A6",
-          "defaultChannel": "orders"
+          "defaultChannel": "orders",
+          "sounds": ["./assets/sounds/new_order.wav"]
         }
       ]
     ],

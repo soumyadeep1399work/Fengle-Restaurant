@@ -28,6 +28,8 @@ export interface Order {
   preparationStartedAt: string | null;
   /** Set by "Mark ready" — a signal for the rider; doesn't change status. */
   readyAt: string | null;
+  /** When the rider reached the kitchen to collect it (rider tapped "Reached restaurant"). Null until then. */
+  riderArrivedAt: string | null;
   deliveredAt: string | null;
   riderAssigned: boolean;
   items: OrderItem[];
@@ -90,6 +92,13 @@ export interface RestaurantProfile {
   documentsPortalUrl: string;
   /** Where payouts go. Masked by the server (only the last 4 digits); null until the kitchen adds one. */
   bankAccount: BankAccount | null;
+  /** The kitchen's own Online/Offline switch. Null if the backend doesn't send it yet (older build) -> the switch is hidden. */
+  online: boolean | null;
+  /** Fengle-set daily service window ("HH:MM", IST), both null = always open. */
+  opensAt: string | null;
+  closesAt: string | null;
+  /** Whether the service window is open right now (true when there is no window). */
+  isOpenNow: boolean;
 }
 
 export interface BankAccount {
@@ -99,4 +108,143 @@ export interface BankAccount {
   bankName: string | null;
   upiId: string | null;
   updatedAt: string | null;
+}
+
+export type SupportCategory =
+  | 'not_receiving_orders'
+  | 'login_problem'
+  | 'payment_settlement'
+  | 'order_cancelled'
+  | 'technical'
+  | 'menu_or_prices'
+  | 'documents'
+  | 'other';
+
+export type SupportStatus = 'open' | 'in_progress' | 'resolved';
+
+export interface SupportTicket {
+  id: number;
+  reference: string;
+  category: SupportCategory;
+  orderId: number | null;
+  status: SupportStatus;
+  /** The complaint's first message. */
+  message: string;
+  messageCount: number;
+  /** Who wrote last: 'admin' means Fengle has replied and is waiting on the kitchen. */
+  lastMessageBy: 'partner' | 'admin';
+  lastMessageAt: string | null;
+  createdAt: string;
+  resolvedAt: string | null;
+}
+
+export interface SupportAttachment {
+  id: number;
+  name: string;
+  contentType: string;
+  size: number;
+}
+
+export interface SupportMessage {
+  id: number;
+  author: 'partner' | 'admin';
+  body: string;
+  createdAt: string;
+  attachments: SupportAttachment[];
+}
+
+export interface SupportContact {
+  phone: string | null;
+  whatsapp: string | null;
+  email: string | null;
+  hours: string | null;
+}
+
+export type SalesPeriod = 'day' | 'week' | 'month';
+
+/** One set of totals: a whole period, or a single day of it. Money in rupees. */
+export interface SalesFigures {
+  ordersReceived: number;
+  ordersCompleted: number;
+  ordersCancelled: number;
+  /** Food value of completed orders. */
+  grossSales: number;
+  cancelledValue: number;
+  /** Value refunded to customers for items the kitchen dropped as unavailable. */
+  refundedValue: number;
+  /** What Fengle pays for the completed orders. */
+  earnings: number;
+  adjustments: number;
+  netPayable: number;
+}
+
+export interface SalesDay extends SalesFigures {
+  /** YYYY-MM-DD */
+  date: string;
+}
+
+export interface SalesReport {
+  period: SalesPeriod;
+  from: string;
+  to: string;
+  previousFrom: string;
+  previousTo: string;
+  summary: SalesFigures;
+  previous: SalesFigures;
+  days: SalesDay[];
+}
+
+export interface Payment {
+  id: number;
+  paidAt: string;
+  amount: number;
+  method: string;
+  /** Bank transaction / UTR number. */
+  reference: string | null;
+  notes: string | null;
+  status: string;
+}
+
+export interface Adjustment {
+  id: number;
+  createdAt: string;
+  /** Positive = Fengle owes the kitchen more; negative = a deduction. */
+  amount: number;
+  reason: string;
+  orderId: number | null;
+}
+
+export interface Payouts {
+  totalSales: number;
+  totalEarned: number;
+  totalAdjustments: number;
+  totalPayable: number;
+  totalPaid: number;
+  /** Still to be paid (negative = paid in advance). */
+  pending: number;
+  status: 'settled' | 'due' | 'advance';
+  lastPaymentAt: string | null;
+  payments: Payment[];
+  adjustments: Adjustment[];
+}
+
+export type DownloadKind = 'sales' | 'ledger' | 'settlement';
+export type DownloadFormat = 'pdf' | 'csv';
+
+export interface RatingsSummary {
+  /** One decimal, or null while there are no ratings. */
+  average: number | null;
+  count: number;
+  /** Counts of 1, 2, 3, 4 and 5 star ratings, in that order. */
+  distribution: number[];
+  last30Average: number | null;
+  last30Count: number;
+}
+
+/** A customer's rating of one delivered order. Deliberately carries nothing about the customer. */
+export interface KitchenRating {
+  orderId: number;
+  rating: number;
+  comment: string | null;
+  date: string;
 }

@@ -5,6 +5,7 @@ import { Order } from '../types';
 import { formatMoney } from '../utils/money';
 import { itemsSummary, orderTitle, paymentLabel, placedAgo, statusStyle } from '../utils/orderFormat';
 import Button from './Button';
+import PickupBanner from './PickupBanner';
 
 interface Props {
   order: Order;
@@ -35,6 +36,7 @@ export default function OrderCard({ order, busy, onOpen, onAccept, onReject, onS
         </View>
         {order.isClubbed && <Text style={styles.club}>Clubbed: {order.categoriesLabel} — one delivery</Text>}
         <Text style={styles.summary}>{itemsSummary(order.items)}</Text>
+        <PickupBanner order={order} compact />
         <View style={styles.footerRow}>
           <Text style={styles.total}>
             {formatMoney(order.itemTotal)} · {paymentLabel(order.paymentMethod)}

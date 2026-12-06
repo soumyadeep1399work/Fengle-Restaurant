@@ -10,6 +10,7 @@ import { formatMoney } from '../utils/money';
 import { confirmReject, errorMessage, showError } from '../utils/actions';
 import { orderTitle, paymentLabel, statusStyle } from '../utils/orderFormat';
 import Button from '../components/Button';
+import PickupBanner from '../components/PickupBanner';
 import { usePullRefresh } from '../utils/usePullRefresh';
 
 export default function OrderDetailScreen({ orderId, onClose }: { orderId: number; onClose: () => void }) {
@@ -93,6 +94,9 @@ export default function OrderDetailScreen({ orderId, onClose }: { orderId: numbe
               <Text style={[styles.chipText, { color: chip.color }]}>{chip.label}</Text>
             </View>
             {live.isClubbed && <Text style={styles.club}>Clubbed: {live.categoriesLabel} — one delivery</Text>}
+            <View style={styles.pickup}>
+              <PickupBanner order={live} />
+            </View>
 
             <View style={styles.deliverCard}>
               <Text style={styles.sectionLabel}>Deliver to</Text>
@@ -184,6 +188,7 @@ const styles = StyleSheet.create({
   error: { textAlign: 'center', marginTop: 20, fontFamily: fonts.bodyBold, fontSize: 13, color: colors.conflictRed },
   chip: { alignSelf: 'flex-start', paddingHorizontal: 11, paddingVertical: 5, borderRadius: 99 },
   chipText: { fontFamily: fonts.bodyExtraBold, fontSize: 11 },
+  pickup: { marginTop: 12 },
   club: { marginTop: 8, fontFamily: fonts.bodyBold, fontSize: 11.5, color: colors.primaryMid },
   deliverCard: { marginTop: 16, padding: 15, borderRadius: 14, borderWidth: 1, borderColor: colors.borderAlt, backgroundColor: colors.surface },
   sectionLabel: { fontFamily: fonts.bodyBold, fontSize: 11, letterSpacing: 1.2, textTransform: 'uppercase', color: colors.mutedLight },

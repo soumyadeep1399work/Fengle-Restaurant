@@ -61,6 +61,10 @@ function mapProfile(restaurant: any): RestaurantProfile {
           updatedAt: restaurant.bank_account.updated_at ?? null,
         }
       : null,
+    online: typeof restaurant.online === 'boolean' ? restaurant.online : null,
+    opensAt: restaurant.opens_at ? String(restaurant.opens_at).slice(0, 5) : null,
+    closesAt: restaurant.closes_at ? String(restaurant.closes_at).slice(0, 5) : null,
+    isOpenNow: restaurant.is_open_now !== false,
   };
 }
 
@@ -73,6 +77,12 @@ export async function fetchRestaurantProfile(): Promise<RestaurantProfile | null
     if (e instanceof ApiError && e.status === 404) return null;
     throw e;
   }
+}
+
+/** PATCH /restaurants/me/availability — the kitchen's own Online/Offline switch. Answers with the refreshed profile. */
+export async function setOnline(online: boolean): Promise<RestaurantProfile> {
+  const { restaurant } = await apiFetch<{ restaurant: any }>('/restaurants/me/availability', { method: 'PATCH', body: { online } });
+  return mapProfile(restaurant);
 }
 
 export interface BankAccountInput {

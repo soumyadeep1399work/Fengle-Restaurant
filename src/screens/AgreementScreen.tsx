@@ -35,9 +35,9 @@ const AGREEMENT_TERMS: string[] = [
   'Fengle may suspend or terminate you immediately for serious breaches, and disputes go to arbitration in Kolkata under Indian law and Arbitration and Conciliation Act, 1996 (as amended).',
 ];
 
-// Shown right above the button: tapping "I Agree" is the act of consent.
+// Sits next to the checkbox: ticking it is the act of consent.
 const AGREEMENT_ACCEPT_TEXT =
-  'By tapping ‘I Agree’, I confirm I am authorised to bind my restaurant and accept the Fengle Restaurant Partnership Agreement, including the terms above.';
+  'By ticking this box, I confirm I am authorised to bind my restaurant and accept the Fengle Restaurant Partnership Agreement, including the terms above.';
 
 type Step = 'terms' | 'selfie';
 
@@ -63,7 +63,9 @@ export default function AgreementScreen({ onAccepted, deniedReason }: { onAccept
   const [scrolledToEnd, setScrolledToEnd] = useState(false);
   const [layoutH, setLayoutH] = useState(0);
   const [contentH, setContentH] = useState(0);
+  const [agreed, setAgreed] = useState(false);
   const [selfieUri, setSelfieUri] = useState<string | null>(null);
+  const [preparing, setPreparing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -76,16 +78,18 @@ export default function AgreementScreen({ onAccepted, deniedReason }: { onAccept
   function onScroll(e: NativeSyntheticEvent<NativeScrollEvent>) {
     if (scrolledToEnd) return;
     const { contentOffset, layoutMeasurement, contentSize } = e.nativeEvent;
-    if (contentOffset.y + layoutMeasurement.height >= contentSize.height - 24) setScrolledToEnd(true);
+    if (contentOffset.y + layoutMeasurement.height >= contentSize.height - 48) setScrolledToEnd(true);
   }
 
   async function openCamera() {
     setError('');
     try {
-      const uri = await takeSelfie();
+      const uri = await takeSelfie(() => setPreparing(true));
       if (uri) setSelfieUri(uri);
     } catch (e) {
       Alert.alert('Couldn’t open the camera', errorMessage(e));
+    } finally {
+      setPreparing(false);
     }
   }
 
@@ -112,7 +116,7 @@ export default function AgreementScreen({ onAccepted, deniedReason }: { onAccept
           style={styles.scroll}
           contentContainerStyle={styles.termsBox}
           onScroll={onScroll}
-          scrollEventThrottle={64}
+          scrollEventThrottle={16}
           onLayout={(e) => setLayoutH(e.nativeEvent.layout.height)}
           onContentSizeChange={(_, h) => setContentH(h)}
         >
@@ -124,8 +128,18 @@ export default function AgreementScreen({ onAccepted, deniedReason }: { onAccept
           ))}
           {!scrolledToEnd && <Text style={styles.scrollHint}>Scroll to the end to continue</Text>}
         </ScrollView>
-        <Text style={[styles.acceptText, !scrolledToEnd && styles.acceptTextDisabled]}>{AGREEMENT_ACCEPT_TEXT}</Text>
-        <Button label="I Agree" height={52} disabled={!scrolledToEnd} onPress={() => setStep('selfie')} style={styles.cta} />
+        <Pressable
+          onPress={() => setAgreed((a) => !a)}
+          disabled={!scrolledToEnd}
+          hitSlop={6}
+          accessibilityRole="checkbox"
+          accessibilityState={{ checked: agreed, disabled: !scrolledToEnd }}
+          style={[styles.checkRow, !scrolledToEnd && styles.acceptTextDisabled]}
+        >
+          <View style={[styles.checkBox, agreed && styles.checkBoxOn]}>{agreed && <Text style={styles.checkTick}>{'✓'}</Text>}</View>
+          <Text style={styles.acceptText}>{AGREEMENT_ACCEPT_TEXT}</Text>
+        </Pressable>
+        <Button label="Continue" height={52} disabled={!agreed} onPress={() => setStep('selfie')} style={styles.cta} />
         <Text style={styles.logout} onPress={() => logout()}>
           Not the right account? Log out
         </Text>
@@ -142,7 +156,12 @@ export default function AgreementScreen({ onAccepted, deniedReason }: { onAccept
         directly.
       </Text>
       <View style={styles.selfieArea}>
-        {selfieUri ? (
+        {preparing ? (
+          <View style={styles.cameraBtn}>
+            <ActivityIndicator color={colors.primaryMid} />
+            <Text style={styles.preparingText}>Preparing your photo…</Text>
+          </View>
+        ) : selfieUri ? (
           <Image source={{ uri: selfieUri }} style={styles.selfiePreview} />
         ) : (
           <Pressable onPress={openCamera} style={styles.cameraBtn}>
@@ -151,13 +170,14 @@ export default function AgreementScreen({ onAccepted, deniedReason }: { onAccept
         )}
       </View>
       {!!error && <Text style={styles.error}>{error}</Text>}
-      {selfieUri && (
+      {busy && <Text style={styles.uploadingText}>Sending your photo… this can take a few seconds on a slow connection.</Text>}
+      {selfieUri && !preparing && (
         <View style={styles.selfieActions}>
           <Button label="Retake" variant="outline" height={50} disabled={busy} onPress={openCamera} style={styles.flex} />
           <Button label="Confirm & submit" height={52} loading={busy} onPress={submit} style={styles.flex} />
         </View>
       )}
-      <Pressable onPress={() => setStep('terms')} disabled={busy}>
+      <Pressable onPress={() => setStep('terms')} disabled={busy || preparing}>
         <Text style={styles.back}>Back to agreement</Text>
       </Pressable>
     </SafeAreaView>
@@ -175,7 +195,13 @@ const styles = StyleSheet.create({
   bullet: { fontFamily: fonts.bodyBold, fontSize: 13, lineHeight: 20, color: colors.primaryMid },
   termText: { flex: 1, fontFamily: fonts.body, fontSize: 13, lineHeight: 20, color: colors.body },
   scrollHint: { marginTop: 4, textAlign: 'center', fontFamily: fonts.bodyBold, fontSize: 11.5, color: colors.mutedLight },
-  acceptText: { marginTop: 14, fontFamily: fonts.bodyBold, fontSize: 12.5, lineHeight: 18, color: colors.ink },
+  checkRow: { marginTop: 14, flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  checkBox: { marginTop: 1, width: 24, height: 24, borderRadius: 7, borderWidth: 2, borderColor: colors.primaryMid, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface },
+  checkBoxOn: { backgroundColor: colors.primaryMid },
+  checkTick: { fontFamily: fonts.bodyExtraBold, fontSize: 15, lineHeight: 18, color: colors.surface },
+  acceptText: { flex: 1, fontFamily: fonts.bodyBold, fontSize: 12.5, lineHeight: 18, color: colors.ink },
+  preparingText: { marginTop: 10, fontFamily: fonts.bodyBold, fontSize: 12.5, color: colors.bodyMuted },
+  uploadingText: { marginTop: 12, fontFamily: fonts.body, fontSize: 12.5, lineHeight: 18, color: colors.bodyMuted, textAlign: 'center' },
   acceptTextDisabled: { opacity: 0.45 },
   cta: { marginTop: 16 },
   logout: { marginTop: 14, marginBottom: 10, textAlign: 'center', fontFamily: fonts.bodyBold, fontSize: 12.5, color: colors.mutedLight },

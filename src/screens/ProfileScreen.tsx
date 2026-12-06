@@ -6,6 +6,8 @@ import { useAuth } from '../context/AuthContext';
 import { RestaurantProfile } from '../types';
 import { maskedNumber } from '../utils/bank';
 import BankDetailsScreen from './BankDetailsScreen';
+import SupportScreen from './SupportScreen';
+import RatingsScreen from './RatingsScreen';
 import { usePullRefresh } from '../utils/usePullRefresh';
 
 const ACCOUNT_DELETION_URL = 'https://fengle.in/data-deletion.html';
@@ -14,6 +16,8 @@ export default function ProfileScreen() {
   const { user, logout } = useAuth();
   const [profile, setProfile] = useState<RestaurantProfile | null>(null);
   const [bankOpen, setBankOpen] = useState(false);
+  const [supportOpen, setSupportOpen] = useState(false);
+  const [ratingsOpen, setRatingsOpen] = useState(false);
 
   const loadProfile = useCallback(async () => {
     try {
@@ -33,6 +37,9 @@ export default function ProfileScreen() {
     return <BankDetailsScreen saved={profile?.bankAccount ?? null} onSaved={setProfile} onBack={() => setBankOpen(false)} />;
   }
 
+  if (ratingsOpen) return <RatingsScreen onBack={() => setRatingsOpen(false)} />;
+  if (supportOpen) return <SupportScreen onExit={() => setSupportOpen(false)} />;
+
   const bank = profile?.bankAccount ?? null;
   const name = profile?.name ?? user?.name ?? 'Your kitchen';
   const address = profile?.address ?? (user?.phone ? `+91 ${user.phone}` : '');
@@ -45,8 +52,12 @@ export default function ProfileScreen() {
       onPress: () => setBankOpen(true),
     },
     {
+      label: 'My ratings',
+      onPress: () => setRatingsOpen(true),
+    },
+    {
       label: 'Support',
-      onPress: () => Alert.alert('Support', 'Reach the Fengle team for help with orders or your menu.'),
+      onPress: () => setSupportOpen(true),
     },
     {
       // Google Play requires a way to request account deletion from inside the app.

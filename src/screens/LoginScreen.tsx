@@ -7,6 +7,7 @@ import { useAuth } from '../context/AuthContext';
 import { requestOtp, verifyOtp } from '../api/auth';
 import { errorMessage } from '../utils/actions';
 import { readPhoneInput } from '../utils/phone';
+import SupportContactCard from '../components/SupportContactCard';
 
 const RESEND_SECONDS = 30;
 
@@ -20,6 +21,7 @@ export default function LoginScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [cooldown, setCooldown] = useState(0);
+  const [helpOpen, setHelpOpen] = useState(false);
 
   useEffect(() => {
     if (cooldown <= 0) return;
@@ -115,6 +117,11 @@ export default function LoginScreen() {
           )}
 
           {!!error && <Text style={styles.error}>{error}</Text>}
+
+          <Text style={styles.helpLink} onPress={() => setHelpOpen((v) => !v)}>
+            {helpOpen ? 'Hide help' : 'Can’t log in? Contact Fengle'}
+          </Text>
+          {helpOpen && <SupportContactCard />}
         </View>
 
         <View style={styles.footer}>
@@ -147,6 +154,7 @@ const styles = StyleSheet.create({
   linkOff: { color: colors.mutedLight },
   notice: { marginTop: 18, padding: 12, borderRadius: 10, backgroundColor: colors.goldChipBg },
   noticeText: { fontFamily: fonts.bodyBold, fontSize: 12.5, lineHeight: 18, color: colors.goldChipText },
+  helpLink: { marginTop: 22, fontFamily: fonts.bodyBold, fontSize: 12.5, color: colors.primaryMid },
   error: { marginTop: 14, fontFamily: fonts.bodyBold, fontSize: 12.5, color: status.alert },
   footer: { paddingHorizontal: 26, paddingBottom: 26 },
 });
