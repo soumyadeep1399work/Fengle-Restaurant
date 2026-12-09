@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { AppState, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { AppState, Image, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { colors, fonts, status } from '../theme';
 import AppIcon, { IconName } from '../components/AppIcon';
 import AlertHealthBanner from '../components/AlertHealthBanner';
@@ -131,10 +131,7 @@ export default function HomeScreen({
   return (
     <ScrollView style={styles.flex} contentContainerStyle={styles.content} refreshControl={pullRefresh}>
       <View style={styles.brandRow}>
-        <View>
-          <Text style={styles.brand}>Fengle</Text>
-          <Text style={styles.brandSub}>BUSINESS</Text>
-        </View>
+        <Image source={require('../../assets/icon.png')} style={styles.logo} accessibilityLabel="Fengle Restaurant" />
         <Pressable onPress={() => setBellOpen(true)} style={styles.bell} accessibilityLabel="Notifications" hitSlop={8}>
           <AppIcon name="bell" size={20} color={colors.ink} />
           {unread > 0 && (
@@ -243,8 +240,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   content: { paddingHorizontal: 20, paddingBottom: 110 },
   brandRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 14, paddingBottom: 12 },
-  brand: { fontFamily: fonts.headingBlack, fontSize: 28, letterSpacing: -1, color: colors.primary },
-  brandSub: { marginTop: -4, fontFamily: fonts.bodyExtraBold, fontSize: 10, letterSpacing: 2.2, color: colors.gold },
+  logo: { width: 52, height: 52, borderRadius: 13 },
   kitchen: { padding: 14, borderRadius: 18, borderWidth: 1, borderColor: colors.borderAlt, backgroundColor: colors.surface, gap: 12 },
   kitchenTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   avatar: { width: 46, height: 46, borderRadius: 23, backgroundColor: colors.primaryTint, alignItems: 'center', justifyContent: 'center' },
