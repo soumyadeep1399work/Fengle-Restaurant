@@ -27,6 +27,7 @@ function mapOrder(o: any): Order {
     riderArrivedAt: o.rider_arrived_at ?? null,
     deliveredAt: o.delivered_at ?? null,
     riderAssigned: o.rider_id != null,
+    specialInstructions: typeof o.special_instructions === 'string' && o.special_instructions.trim() ? o.special_instructions.trim() : null,
     items,
   };
 }
@@ -47,6 +48,7 @@ export async function fetchOrderDetail(id: number): Promise<{ order: Order; line
     unitPrice: num(i.unit_price),
     subtotal: num(i.subtotal),
     dropped: i.status === 'dropped_unavailable',
+    imageUrl: typeof i.image_url === 'string' && i.image_url ? i.image_url : null,
   }));
   return { order: mapOrder({ ...order, items }), lines };
 }

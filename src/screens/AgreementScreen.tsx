@@ -13,9 +13,9 @@ import Button from '../components/Button';
 // "on" in the commission line, and two missing full stops.
 // If this wording ever changes after kitchens have accepted it, bump AGREEMENT_VERSION (api/agreement.ts) together
 // with the backend's CURRENT_AGREEMENT_VERSION so they accept the new text.
-const AGREEMENT_TITLE = 'Fengle Restaurant Partnership Agreement';
+export const AGREEMENT_TITLE = 'Fengle Restaurant Partnership Agreement';
 
-const AGREEMENT_TERMS: string[] = [
+export const AGREEMENT_TERMS: string[] = [
   'You are an independent, non-exclusive partner of Fengle, not an employee, agent or joint venture partner, and Fengle does not guarantee order volume.',
   'Customers order item by item by cuisine category, and Fengle routes each order automatically to the nearest available partner restaurant.',
   'Your restaurant name, logo and location are never shown to customers, and you must not reveal that you supply Fengle.',

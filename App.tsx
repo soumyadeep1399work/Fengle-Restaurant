@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, BackHandler, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -21,17 +21,16 @@ import { AuthProvider, useAuth } from './src/context/AuthContext';
 import { OrdersProvider, useOrders } from './src/context/OrdersContext';
 import BottomNav, { Tab } from './src/components/BottomNav';
 import LoginScreen from './src/screens/LoginScreen';
+import HomeScreen from './src/screens/HomeScreen';
 import OrdersScreen from './src/screens/OrdersScreen';
-import MenuScreen from './src/screens/MenuScreen';
 import SalesScreen from './src/screens/SalesScreen';
-import ProfileScreen from './src/screens/ProfileScreen';
+import AccountScreen, { AccountScreenKey } from './src/screens/AccountScreen';
+import { usePermissions } from './src/context/AuthContext';
 import OrderDetailScreen from './src/screens/OrderDetailScreen';
 import AgreementScreen from './src/screens/AgreementScreen';
 import ItemSheet from './src/components/ItemSheet';
-import DocumentsBanner from './src/components/DocumentsBanner';
-import OnlineSwitch from './src/components/OnlineSwitch';
-import AlertHealthBanner from './src/components/AlertHealthBanner';
 import CategorySheet from './src/components/CategorySheet';
+import { MenuSheets, MenuSheetsContext } from './src/context/MenuSheetsContext';
 import TakeoverScreen from './src/screens/TakeoverScreen';
 import { colors, fonts } from './src/theme';
 import { MenuItem } from './src/types';
@@ -41,21 +40,46 @@ import { fetchRestaurantProfile } from './src/api/menu';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
-const TITLES: Record<Tab, string> = {
-  orders: 'Orders',
-  menu: 'Menu management',
-  sales: 'Sales & earnings',
-  profile: 'Business profile',
-};
-
 function Shell() {
-  const [tab, setTab] = useState<Tab>('orders');
+  const [tab, setTab] = useState<Tab>('home');
   const [openOrderId, setOpenOrderId] = useState<number | null>(null);
+  // Which Account screen to open straight away (a Home quick action), and a counter that resets the Account tab to its list.
+  const [accountEntry, setAccountEntry] = useState<AccountScreenKey | null>(null);
+  const [accountKey, setAccountKey] = useState(0);
   // The item sheet: `{}` adds a new item, `{ item }` edits that one, null is closed.
   const [itemSheet, setItemSheet] = useState<{ item?: MenuItem } | null>(null);
   const [categorySheetOpen, setCategorySheetOpen] = useState(false);
   const [menuVersion, setMenuVersion] = useState(0);
   const { alertOrder, newOrders } = useOrders();
+  const { can } = usePermissions();
+  const hiddenTabs: Tab[] = can('reports') ? [] : ['reports'];
+  // If the person's role loses Reports while it is open, go back Home.
+  useEffect(() => {
+    if (tab === 'reports' && !can('reports')) setTab('home');
+  }, [tab, can]);
+
+  const menuSheets = useMemo<MenuSheets>(
+    () => ({
+      addItem: () => setItemSheet({}),
+      editItem: (item) => setItemSheet({ item }),
+      addCategory: () => setCategorySheetOpen(true),
+      version: menuVersion,
+    }),
+    [menuVersion]
+  );
+
+  function changeTab(next: Tab) {
+    // Tapping Account always starts at its list, even when a screen inside it was open.
+    if (next === 'account' && tab === 'account') setAccountKey((k) => k + 1);
+    setAccountEntry(null);
+    setTab(next);
+  }
+
+  function openAccount(screen: AccountScreenKey) {
+    setAccountEntry(screen);
+    setAccountKey((k) => k + 1);
+    setTab('account');
+  }
 
   // Tapping the "rider has arrived" notification opens that order, whether the app was open, in the background or closed.
   useEffect(() => {
@@ -92,8 +116,8 @@ function Shell() {
         setOpenOrderId(null);
         return true;
       }
-      if (tab !== 'orders') {
-        setTab('orders');
+      if (tab !== 'home') {
+        setTab('home');
         return true;
       }
       return false;
@@ -122,18 +146,20 @@ function Shell() {
   return (
     <View style={styles.flex}>
       <StatusBar style="dark" />
-      <SafeAreaView style={styles.flex} edges={['top']}>
-        <Text style={styles.title}>{TITLES[tab]}</Text>
-        {tab === 'orders' && <AlertHealthBanner />}
-        {tab === 'orders' && <OnlineSwitch />}
-        {/* Nudges the kitchen to upload its KYC / licence documents at partner.fengle.in until they're approved. */}
-        {(tab === 'orders' || tab === 'profile') && <DocumentsBanner />}
-        {tab === 'orders' && <OrdersScreen onOpenOrder={setOpenOrderId} />}
-        {tab === 'menu' && <MenuScreen onAddItem={() => setItemSheet({})} onEditItem={(item) => setItemSheet({ item })} onAddCategory={() => setCategorySheetOpen(true)} refreshKey={menuVersion} />}
-        {tab === 'sales' && <SalesScreen />}
-        {tab === 'profile' && <ProfileScreen />}
-      </SafeAreaView>
-      <BottomNav tab={tab} onChange={setTab} ordersAlert={newOrders.length > 0} />
+      <MenuSheetsContext.Provider value={menuSheets}>
+        <SafeAreaView style={styles.flex} edges={['top']}>
+          {tab === 'home' && <HomeScreen onOpenAccount={openAccount} onGoOrders={() => changeTab('orders')} onOpenOrder={setOpenOrderId} />}
+          {tab === 'orders' && <OrdersScreen onOpenOrder={setOpenOrderId} />}
+          {tab === 'reports' && can('reports') && (
+            <>
+              <Text style={styles.title}>Reports</Text>
+              <SalesScreen />
+            </>
+          )}
+          {tab === 'account' && <AccountScreen key={accountKey} initial={accountEntry} />}
+        </SafeAreaView>
+      </MenuSheetsContext.Provider>
+      <BottomNav tab={tab} onChange={changeTab} ordersAlert={newOrders.length > 0} hidden={hiddenTabs} />
       {categorySheetOpen && (
         <CategorySheet
           onClose={() => setCategorySheetOpen(false)}

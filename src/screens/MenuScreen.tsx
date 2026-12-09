@@ -7,17 +7,19 @@ import { useAuth } from '../context/AuthContext';
 import { Category, MenuItem } from '../types';
 import { formatMoney } from '../utils/money';
 import { errorMessage, showError } from '../utils/actions';
+import { useMenuSheets } from '../context/MenuSheetsContext';
 
 interface Props {
-  onAddItem: () => void;
-  onEditItem: (item: MenuItem) => void;
-  onAddCategory: () => void;
-  /** Bumped by the shell after an item or category is created or edited, to reload the list. */
-  refreshKey: number;
+  /** Only dishes whose name contains this (case-insensitive); empty shows everything. */
+  query: string;
+  /** The dishes grouped by category, or just the list of categories. */
+  view: 'items' | 'categories';
 }
 
-export default function MenuScreen({ onAddItem, onEditItem, onAddCategory, refreshKey }: Props) {
+export default function MenuScreen({ query, view }: Props) {
   const { user } = useAuth();
+  const sheets = useMenuSheets();
+  const refreshKey = sheets.version;
   const [items, setItems] = useState<MenuItem[] | null>(null);
   const [categories, setCategories] = useState<Category[]>([]);
   const [error, setError] = useState('');
@@ -81,6 +83,12 @@ export default function MenuScreen({ onAddItem, onEditItem, onAddCategory, refre
     return [...byId.values()];
   }, [items, categories]);
 
+  // While searching, only dishes that match are shown, and categories with no match disappear.
+  const needle = query.trim().toLowerCase();
+  const visible = needle
+    ? sections.map((sec) => ({ ...sec, items: sec.items.filter((m) => m.name.toLowerCase().includes(needle)) })).filter((sec) => sec.items.length > 0)
+    : sections;
+
   if (items === null && !error) {
     return <ActivityIndicator style={styles.loader} color={colors.primary} />;
   }
@@ -91,19 +99,20 @@ export default function MenuScreen({ onAddItem, onEditItem, onAddCategory, refre
       contentContainerStyle={styles.content}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} colors={[colors.primary]} />}
     >
-      <View style={styles.actions}>
-        <Pressable onPress={onAddItem} style={[styles.addBtn, styles.addItem]}>
-          <Text style={styles.addBtnText}>+ Add menu item</Text>
-        </Pressable>
-        <Pressable onPress={onAddCategory} style={[styles.addBtn, styles.addCategory]}>
-          <Text style={styles.addCategoryText}>+ Category</Text>
-        </Pressable>
-      </View>
       {!!error && <Text style={styles.error}>{error}</Text>}
-      {items && items.length === 0 && sections.length === 0 && (
-        <Text style={styles.empty}>No menu items yet. Tap “Add menu item” to create your first.</Text>
+      {view === 'categories' &&
+        sections.map((sec) => (
+          <View key={sec.id} style={styles.catRow}>
+            <Text style={styles.catName}>{sec.name}</Text>
+            <Text style={styles.catCount}>{sec.items.length === 1 ? '1 item' : `${sec.items.length} items`}</Text>
+          </View>
+        ))}
+      {view === 'categories' && sections.length === 0 && !error && <Text style={styles.empty}>No categories yet. Tap “+ Category” to add one.</Text>}
+      {view === 'items' && items && items.length === 0 && sections.length === 0 && (
+        <Text style={styles.empty}>No menu items yet. Tap “+ Add Item” to create your first.</Text>
       )}
-      {sections.map((sec) => (
+      {view === 'items' && !!needle && visible.length === 0 && items && items.length > 0 && <Text style={styles.empty}>No dishes match your search.</Text>}
+      {view === 'items' && visible.map((sec) => (
         <View key={sec.id}>
           <Text style={styles.sectionTitle}>{sec.name}</Text>
           {sec.items.length === 0 && <Text style={styles.sectionEmpty}>No items yet.</Text>}
@@ -129,9 +138,10 @@ export default function MenuScreen({ onAddItem, onEditItem, onAddCategory, refre
               {/* A dish still waiting for its price isn't live yet: it can't be edited (the server refuses) or switched on/off. */}
               {!m.awaitingPrice && (
                 <>
-                  <Pressable onPress={() => onEditItem(m)} hitSlop={8}>
+                  <Pressable onPress={() => sheets.editItem(m)} hitSlop={8}>
                     <Text style={styles.edit}>Edit</Text>
                   </Pressable>
+                  <Text style={[styles.availLabel, { color: m.isAvailable ? colors.veg : colors.mutedLight }]}>{m.isAvailable ? 'Available' : 'Off'}</Text>
                   <Pressable onPress={() => toggle(m)} hitSlop={8} style={[styles.track, { backgroundColor: m.isAvailable ? colors.veg : status.trackOff }]}>
                     <View style={[styles.thumb, { marginLeft: m.isAvailable ? 22 : 0 }]} />
                   </Pressable>
@@ -158,12 +168,10 @@ const styles = StyleSheet.create({
   portion: { fontFamily: fonts.body, fontSize: 12, color: colors.mutedLight },
   struck: { textDecorationLine: 'line-through', color: colors.faint },
   awaiting: { alignSelf: 'flex-start', marginTop: 4, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 99, overflow: 'hidden', backgroundColor: colors.goldChipBg, fontFamily: fonts.bodyBold, fontSize: 11, color: colors.goldChipText },
-  actions: { flexDirection: 'row', gap: 10, marginBottom: 6 },
-  addBtn: { height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  addItem: { flex: 3, backgroundColor: colors.primary },
-  addCategory: { flex: 2, borderWidth: 1.5, borderColor: colors.border },
-  addBtnText: { fontFamily: fonts.bodyExtraBold, fontSize: 13, color: colors.surfaceCream },
-  addCategoryText: { fontFamily: fonts.bodyExtraBold, fontSize: 13, color: colors.primaryMid },
+  catRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 15, borderBottomWidth: 1, borderBottomColor: colors.borderLight },
+  catName: { fontFamily: fonts.bodyBold, fontSize: 14, color: colors.ink },
+  catCount: { fontFamily: fonts.body, fontSize: 12.5, color: colors.mutedLight },
+  availLabel: { fontFamily: fonts.bodyBold, fontSize: 11 },
   sectionTitle: { marginTop: 18, fontFamily: fonts.bodyBold, fontSize: 11, letterSpacing: 1.2, textTransform: 'uppercase', color: colors.mutedLight },
   sectionEmpty: { marginTop: 8, fontFamily: fonts.body, fontSize: 12.5, color: colors.mutedLight },
   edit: { fontFamily: fonts.bodyExtraBold, fontSize: 12.5, color: colors.primaryMid },

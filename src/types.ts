@@ -14,6 +14,8 @@ export interface OrderLine extends OrderItem {
   unitPrice: number;
   subtotal: number;
   dropped: boolean;
+  /** The dish photo, when the backend sends one with the order line. */
+  imageUrl: string | null;
 }
 
 export interface Order {
@@ -32,6 +34,8 @@ export interface Order {
   riderArrivedAt: string | null;
   deliveredAt: string | null;
   riderAssigned: boolean;
+  /** The customer's note to the kitchen ("No onion, less spicy"). Null when there is none or the backend doesn't send it yet. */
+  specialInstructions: string | null;
   items: OrderItem[];
 }
 
@@ -99,6 +103,13 @@ export interface RestaurantProfile {
   closesAt: string | null;
   /** Whether the service window is open right now (true when there is no window). */
   isOpenNow: boolean;
+  /** Who is signed in (owner or a staff member) and what they may do. Null from an older backend = treat as the owner. */
+  role: StaffRole | null;
+  roleLabel: string | null;
+  permissions: Permission[] | null;
+  /** The kitchen has closed itself for a set period (it reopens by itself). */
+  temporarilyClosed: boolean;
+  closure: Closure | null;
 }
 
 export interface BankAccount {
@@ -247,4 +258,68 @@ export interface KitchenRating {
   rating: number;
   comment: string | null;
   date: string;
+}
+
+// ---- Staff, access, availability, notifications, dashboard (new Business-app design, 2026-12) ----
+
+export type StaffRole = 'owner' | 'manager' | 'kitchen' | 'orders';
+
+/** What a signed-in person may open. The server enforces these; the app uses them to hide what would be refused. */
+export type Permission = 'orders' | 'menu' | 'availability' | 'reports' | 'payouts' | 'ratings' | 'support' | 'bank' | 'staff' | 'documents' | 'agreement';
+
+export interface StaffMember {
+  /** Null for the owner's own row. */
+  id: number | null;
+  name: string;
+  phone: string;
+  role: StaffRole;
+  roleLabel: string;
+  isOwner: boolean;
+  active: boolean;
+  permissions: Permission[];
+  lastLoginAt: string | null;
+  createdAt: string | null;
+}
+
+export interface Closure {
+  from: string;
+  until: string;
+  reason: string | null;
+  /** True while the closure window is running right now. */
+  active: boolean;
+}
+
+export interface AvailabilityEvent {
+  id: number;
+  at: string;
+  online: boolean;
+  source: 'kitchen' | 'admin' | 'closure';
+  /** The owner's or staff member's name, or "Fengle" for an admin override. */
+  by: string | null;
+  note: string | null;
+}
+
+export interface AppNotification {
+  id: number;
+  type: string;
+  title: string;
+  body: string;
+  data: Record<string, unknown>;
+  createdAt: string;
+  readAt: string | null;
+}
+
+export interface DashboardDay {
+  ordersReceived: number;
+  ordersCompleted: number;
+  ordersCancelled: number;
+  /** Money only comes for the owner and roles that may see payouts; null otherwise. */
+  earnings: number | null;
+  grossSales: number | null;
+}
+
+export interface Dashboard {
+  waitingOrders: number;
+  today: DashboardDay;
+  yesterday: DashboardDay;
 }

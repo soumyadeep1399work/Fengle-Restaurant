@@ -1,7 +1,10 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 import { ApiError, setUnauthorizedHandler } from '../api/client';
 import { AuthUser, fetchSession, logoutRequest } from '../api/auth';
-import { clearSession, loadStoredSession, saveSession } from '../api/token';
+import { clearSession, getToken, loadStoredSession, saveSession } from '../api/token';
+import { fetchRestaurantProfile } from '../api/menu';
+import { Permission, StaffRole } from '../types';
 import { forgetPushToken, getRegisteredPushToken, registerForPushNotifications } from '../utils/push';
 
 interface AuthContextValue {
@@ -51,9 +54,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           const { user: fresh } = await fetchSession(6000);
           // A token from another account type (e.g. left over from a different app) isn't ours.
           if (fresh.type !== 'restaurant') throw new ApiError(401, 'This isn’t a restaurant account. Please log in with your restaurant’s number.');
-          await saveSession(stored.token, fresh);
+          // Keep what the server's session answer doesn't repeat (a staff member's role and permissions).
+          const merged: AuthUser = { ...(stored.user ?? {}), ...fresh };
+          await saveSession(stored.token, merged);
           if (!cancelled) {
-            applyUser(fresh);
+            applyUser(merged);
             registerForPushNotifications();
           }
         } catch (e) {
@@ -76,12 +81,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   // Any authenticated request that returns 401 mid-session ends the session.
   useEffect(() => {
-    setUnauthorizedHandler(() => {
+    setUnauthorizedHandler((code) => {
       if (!userRef.current) return;
       forgetPushToken();
       clearSession();
       applyUser(null);
-      setSessionNotice('Your session has expired. Please log in again.');
+      setSessionNotice(
+        code === 'account_disabled'
+          ? 'Your access to this restaurant has been switched off. Please contact the restaurant owner.'
+          : 'Your session has expired. Please log in again.'
+      );
     });
     return () => setUnauthorizedHandler(null);
   }, [applyUser]);
@@ -95,6 +104,33 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     },
     [applyUser]
   );
+
+  // The person's role can change while they are signed in (the owner edits it): pick that up from the profile.
+  const syncAccess = useCallback(async () => {
+    const u = userRef.current;
+    if (!u) return;
+    try {
+      const p = await fetchRestaurantProfile();
+      if (!p || !p.permissions) return;
+      if (p.role === u.role && JSON.stringify(p.permissions) === JSON.stringify(u.permissions)) return;
+      const next: AuthUser = { ...u, role: p.role ?? u.role, permissions: p.permissions };
+      applyUser(next);
+      const token = getToken();
+      if (token) await saveSession(token, next);
+    } catch {
+      /* keep what we have */
+    }
+  }, [applyUser]);
+
+  useEffect(() => {
+    if (!user) return;
+    syncAccess();
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s === 'active') syncAccess();
+    });
+    return () => sub.remove();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [!!user, syncAccess]);
 
   const logout = useCallback(async () => {
     // JWTs are stateless, so this call is best-effort and must not delay logout.
@@ -115,4 +151,19 @@ export function useAuth(): AuthContextValue {
   const ctx = useContext(AuthContext);
   if (!ctx) throw new Error('useAuth must be used within an AuthProvider');
   return ctx;
+}
+
+/**
+ * What the signed-in person may open. The owner can do everything; a backend that doesn't send permissions yet (older build)
+ * is treated as the owner so nothing is hidden by mistake. The server refuses anything not allowed anyway.
+ */
+export function usePermissions() {
+  const { user } = useAuth();
+  const perms = user?.permissions;
+  const role: StaffRole = user?.role ?? 'owner';
+  return {
+    role,
+    isOwner: role === 'owner',
+    can: (p: Permission) => !perms || perms.includes(p),
+  };
 }

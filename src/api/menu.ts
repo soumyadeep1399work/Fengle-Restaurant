@@ -32,7 +32,7 @@ export function setItemAvailability(restaurantId: number, itemId: number, isAvai
   });
 }
 
-function mapProfile(restaurant: any): RestaurantProfile {
+export function mapProfile(restaurant: any): RestaurantProfile {
   return {
     id: Number(restaurant.id),
     name: String(restaurant.name),
@@ -65,14 +65,31 @@ function mapProfile(restaurant: any): RestaurantProfile {
     opensAt: restaurant.opens_at ? String(restaurant.opens_at).slice(0, 5) : null,
     closesAt: restaurant.closes_at ? String(restaurant.closes_at).slice(0, 5) : null,
     isOpenNow: restaurant.is_open_now !== false,
+    role: restaurant.role ?? restaurant.me?.role ?? null,
+    roleLabel: restaurant.me?.role_label ? String(restaurant.me.role_label) : null,
+    permissions: Array.isArray(restaurant.permissions)
+      ? restaurant.permissions.map(String)
+      : Array.isArray(restaurant.me?.permissions)
+        ? restaurant.me.permissions.map(String)
+        : null,
+    temporarilyClosed: Boolean(restaurant.temporarily_closed),
+    closure: restaurant.closure
+      ? {
+          from: String(restaurant.closure.from ?? ''),
+          until: String(restaurant.closure.until ?? ''),
+          reason: restaurant.closure.reason ? String(restaurant.closure.reason) : null,
+          active: restaurant.closure.active !== false,
+        }
+      : null,
   };
 }
 
 /** GET /restaurants/me — null when the backend doesn't have it (404). */
 export async function fetchRestaurantProfile(): Promise<RestaurantProfile | null> {
   try {
-    const { restaurant } = await apiFetch<{ restaurant: any }>('/restaurants/me');
-    return mapProfile(restaurant);
+    const { restaurant, me } = await apiFetch<{ restaurant: any; me?: any }>('/restaurants/me');
+    // `me` (who is signed in, their role) comes beside `restaurant`; fold it in so mapProfile finds it.
+    return mapProfile(me && !restaurant.me ? { ...restaurant, me } : restaurant);
   } catch (e) {
     if (e instanceof ApiError && e.status === 404) return null;
     throw e;

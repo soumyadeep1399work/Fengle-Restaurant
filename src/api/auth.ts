@@ -1,10 +1,15 @@
 import { apiFetch } from './client';
+import { Permission, StaffRole } from '../types';
 
 export interface AuthUser {
   id: number;
   phone: string;
   name: string | null;
   type: 'restaurant';
+  /** Set when a staff member (not the owner) signed in. */
+  staff_id?: number | null;
+  role?: StaffRole;
+  permissions?: Permission[];
 }
 
 // Restaurants are onboarded by admin only: verifying an un-onboarded phone

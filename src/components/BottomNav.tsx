@@ -2,15 +2,15 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, fonts, status } from '../theme';
-import { NavMenuIcon, NavOrdersIcon, NavProfileIcon, NavSalesIcon } from './Icons';
+import AppIcon, { IconName } from './AppIcon';
 
-export type Tab = 'orders' | 'menu' | 'sales' | 'profile';
+export type Tab = 'home' | 'orders' | 'reports' | 'account';
 
-const TABS: { key: Tab; label: string; Icon: typeof NavOrdersIcon }[] = [
-  { key: 'orders', label: 'Orders', Icon: NavOrdersIcon },
-  { key: 'menu', label: 'Menu', Icon: NavMenuIcon },
-  { key: 'sales', label: 'Sales', Icon: NavSalesIcon },
-  { key: 'profile', label: 'Profile', Icon: NavProfileIcon },
+const TABS: { key: Tab; label: string; icon: IconName }[] = [
+  { key: 'home', label: 'Home', icon: 'home' },
+  { key: 'orders', label: 'Orders', icon: 'orders' },
+  { key: 'reports', label: 'Reports', icon: 'reports' },
+  { key: 'account', label: 'Account', icon: 'account' },
 ];
 
 interface Props {
@@ -18,19 +18,21 @@ interface Props {
   onChange: (tab: Tab) => void;
   /** Red dot on Orders while a new order waits and another tab is open. */
   ordersAlert: boolean;
+  /** Tabs this person may not open (a role without reports, say). */
+  hidden?: Tab[];
 }
 
-export default function BottomNav({ tab, onChange, ordersAlert }: Props) {
+export default function BottomNav({ tab, onChange, ordersAlert, hidden = [] }: Props) {
   const insets = useSafeAreaInsets();
   return (
     <View style={[styles.bar, { height: 74 + insets.bottom, paddingBottom: insets.bottom }]}>
-      {TABS.map(({ key, label, Icon }) => {
+      {TABS.filter((t) => !hidden.includes(t.key)).map(({ key, label, icon }) => {
         const on = key === tab;
         const tint = on ? colors.primary : colors.mutedLight;
         return (
           <Pressable key={key} onPress={() => onChange(key)} style={styles.item}>
-            <Icon size={20} color={tint} strokeWidth={on ? 2.4 : 2} />
-            <Text style={[styles.label, { color: on ? colors.ink : colors.mutedLight }]}>{label}</Text>
+            <AppIcon name={icon} size={21} color={tint} strokeWidth={on ? 2.4 : 2} />
+            <Text style={[styles.label, { color: on ? colors.primary : colors.mutedLight }]}>{label}</Text>
             {key === 'orders' && ordersAlert && !on && <View style={styles.alertDot} />}
           </Pressable>
         );

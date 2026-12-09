@@ -23,10 +23,10 @@ export function serverNow(): number {
   return Date.now() + serverOffsetMs;
 }
 
-let onUnauthorized: (() => void) | null = null;
+let onUnauthorized: ((code?: string) => void) | null = null;
 
 // Called when an authenticated request comes back 401 (token expired/invalid).
-export function setUnauthorizedHandler(handler: (() => void) | null) {
+export function setUnauthorizedHandler(handler: ((code?: string) => void) | null) {
   onUnauthorized = handler;
 }
 
@@ -122,7 +122,7 @@ export async function apiFetch<T>(path: string, opts: Options = {}): Promise<T> 
     if (sent.status < 200 || sent.status >= 300) {
       const serverMessage =
         formData && typeof formData === 'object' ? ((formData as any).error ?? (formData as any).message) : undefined;
-      if (sent.status === 401 && token) onUnauthorized?.();
+      if (sent.status === 401 && token) onUnauthorized?.((formData as any)?.code);
       if (sent.status === 403 && (formData as any)?.code === 'verification_required') onVerificationRequired?.();
       throw new ApiError(sent.status, serverMessage ? String(serverMessage) : `Request failed (${sent.status})`, formData);
     }
@@ -167,7 +167,7 @@ export async function apiFetch<T>(path: string, opts: Options = {}): Promise<T> 
   if (!res.ok) {
     const serverMessage =
       data && typeof data === 'object' ? ((data as any).error ?? (data as any).message) : undefined;
-    if (res.status === 401 && token) onUnauthorized?.();
+    if (res.status === 401 && token) onUnauthorized?.((data as any)?.code);
     if (res.status === 403 && (data as any)?.code === 'verification_required') onVerificationRequired?.();
     throw new ApiError(res.status, serverMessage ? String(serverMessage) : `Request failed (${res.status})`, data);
   }
