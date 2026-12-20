@@ -9,14 +9,19 @@ import { setupOrderAlertChannel } from './orderAlert';
 // notifications by channel; an unknown channel falls back to a silent default).
 export const ORDERS_CHANNEL_ID = 'orders';
 
-// Show pushes as a banner with sound even while the app is open.
+// Show pushes as a banner (with sound, except new orders - see below) even while the app is open.
+// New-order pushes arriving while the app is open stay quiet here: the app plays its own looping siren for them (OrdersContext).
 Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowBanner: true,
-    shouldShowList: true,
-    shouldPlaySound: true,
-    shouldSetBadge: false,
-  }),
+  handleNotification: async (n) => {
+    const type = n.request.content.data?.type;
+    const appRings = type === 'new_order' || type === 'new_order_reminder';
+    return {
+      shouldShowBanner: true,
+      shouldShowList: true,
+      shouldPlaySound: !appRings,
+      shouldSetBadge: false,
+    };
+  },
 });
 
 // The token this device registered with the backend, so logout can unregister it.

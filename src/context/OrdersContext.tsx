@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState } from 'react-native';
+import { AppState, Vibration } from 'react-native';
 import * as Notifications from 'expo-notifications';
+import { createAudioPlayer, setAudioModeAsync } from 'expo-audio';
 import { acceptOrder, acknowledgeOrder, fetchOrders, markReady, rejectOrder, startPreparing } from '../api/orders';
 import { Order } from '../types';
 import { clearOrderNotifications } from '../utils/orderAlert';
@@ -17,8 +18,10 @@ interface OrdersContextValue {
   newOrders: Order[];
   activeOrders: Order[];
   historyOrders: Order[];
-  /** The order the full-screen takeover is showing, if any. */
-  alertOrder: Order | null;
+  /** New orders the kitchen has silenced ("Acknowledge") but not yet accepted or rejected. */
+  ackedIds: Set<number>;
+  /** True while a new order is waiting and nobody has acknowledged it: the phone keeps buzzing (the push siren rings with it). */
+  alarmRinging: boolean;
   refresh: () => Promise<void>;
   accept: (id: number, unavailableItemIds?: number[]) => Promise<void>;
   reject: (id: number) => Promise<void>;
@@ -34,9 +37,7 @@ export function OrdersProvider({ children }: { children: React.ReactNode }) {
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  // Orders that have already had (or are queued for) a takeover alert.
-  const alertedIds = useRef<Set<number>>(new Set());
-  const [alertQueue, setAlertQueue] = useState<number[]>([]);
+  const [ackedIds, setAckedIds] = useState<Set<number>>(new Set());
   const inFlight = useRef(false);
 
   const refresh = useCallback(async () => {
@@ -46,12 +47,11 @@ export function OrdersProvider({ children }: { children: React.ReactNode }) {
       const next = await fetchOrders();
       setOrders(next);
       setLoadError(null);
-      const fresh = next.filter((o) => o.status === 'placed' && !alertedIds.current.has(o.id)).map((o) => o.id);
-      fresh.forEach((id) => alertedIds.current.add(id));
-      setAlertQueue((q) => {
-        const stillNew = new Set(next.filter((o) => o.status === 'placed').map((o) => o.id));
-        // Drop queued alerts for orders that were handled elsewhere (or rejected/cancelled meanwhile).
-        return [...q.filter((id) => stillNew.has(id)), ...fresh];
+      // Forget acknowledgements for orders that are no longer waiting (accepted, rejected or cancelled meanwhile).
+      const stillNew = new Set(next.filter((o) => o.status === 'placed').map((o) => o.id));
+      setAckedIds((s) => {
+        const kept = [...s].filter((id) => stillNew.has(id));
+        return kept.length === s.size ? s : new Set(kept);
       });
     } catch (e) {
       setLoadError(e instanceof Error ? e.message : 'Could not load orders.');
@@ -76,7 +76,7 @@ export function OrdersProvider({ children }: { children: React.ReactNode }) {
   }, [refresh]);
 
   // A push for a new order (or its reminder, or the rider arriving) refreshes straight away instead of waiting for the next poll,
-  // so the full-screen alert / arrival time appears the moment it arrives; tapping the notification does the same.
+  // so the new order / arrival time appears the moment it arrives; tapping the notification does the same.
   useEffect(() => {
     const isOrderPush = (n: Notifications.Notification) => {
       const type = n.request.content.data?.type;
@@ -94,29 +94,26 @@ export function OrdersProvider({ children }: { children: React.ReactNode }) {
     };
   }, [refresh]);
 
-  const dismissAlert = useCallback((id: number) => setAlertQueue((q) => q.filter((x) => x !== id)), []);
-
   const accept = useCallback(
     async (id: number, unavailableItemIds: number[] = []) => {
       await acceptOrder(id, unavailableItemIds);
-      dismissAlert(id);
       clearOrderNotifications();
       await refresh();
     },
-    [dismissAlert, refresh]
+    [refresh]
   );
 
   const reject = useCallback(
     async (id: number) => {
       await rejectOrder(id);
-      dismissAlert(id);
       clearOrderNotifications();
       await refresh();
     },
-    [dismissAlert, refresh]
+    [refresh]
   );
 
   const acknowledge = useCallback(async (id: number) => {
+    setAckedIds((s) => new Set(s).add(id));
     clearOrderNotifications();
     try {
       await acknowledgeOrder(id);
@@ -141,16 +138,44 @@ export function OrdersProvider({ children }: { children: React.ReactNode }) {
     [refresh]
   );
 
+  // While a new order is waiting unanswered, the phone rings and buzzes on its own, whether or not a push arrived (staging has
+  // push off; live also gets the loud push siren while the app is closed). It stops the moment every waiting order is
+  // acknowledged, accepted or rejected. New-order pushes are silent while the app is open (push.ts) so the two never overlap.
+  const ringing = useMemo(() => orders.some((o) => o.status === 'placed' && !ackedIds.has(o.id)), [orders, ackedIds]);
+  useEffect(() => {
+    if (!ringing) return;
+    Vibration.vibrate([0, 700, 500], true);
+    let player: ReturnType<typeof createAudioPlayer> | null = null;
+    try {
+      setAudioModeAsync({ playsInSilentMode: true, interruptionMode: 'duckOthers' }).catch(() => {});
+      player = createAudioPlayer(require('../../assets/sounds/new_order.wav'));
+      player.loop = true;
+      player.volume = 1;
+      player.play();
+    } catch {
+      /* no sound if the audio engine fails; the vibration and the card still show the order */
+    }
+    return () => {
+      Vibration.cancel();
+      try {
+        player?.pause();
+        player?.remove();
+      } catch {
+        /* already released */
+      }
+    };
+  }, [ringing]);
+
   const value = useMemo<OrdersContextValue>(() => {
     const newOrders = orders.filter((o) => o.status === 'placed');
     const activeOrders = orders.filter((o) => ['accepted', 'picked_up', 'on_the_way'].includes(o.status));
     const historyOrders = orders.filter((o) => o.status === 'delivered' || o.status === 'cancelled');
-    const alertOrder = alertQueue.length ? (orders.find((o) => o.id === alertQueue[0]) ?? null) : null;
+    const alarmRinging = newOrders.some((o) => !ackedIds.has(o.id));
     return {
-      orders, loading, loadError, newOrders, activeOrders, historyOrders, alertOrder,
+      orders, loading, loadError, newOrders, activeOrders, historyOrders, ackedIds, alarmRinging,
       refresh, accept, reject, acknowledge, markPreparing, markOrderReady,
     };
-  }, [orders, loading, loadError, alertQueue, refresh, accept, reject, acknowledge, markPreparing, markOrderReady]);
+  }, [orders, loading, loadError, ackedIds, refresh, accept, reject, acknowledge, markPreparing, markOrderReady]);
 
   return <OrdersContext.Provider value={value}>{children}</OrdersContext.Provider>;
 }

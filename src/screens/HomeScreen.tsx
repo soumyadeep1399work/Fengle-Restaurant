@@ -10,6 +10,7 @@ import { fetchNotifications } from '../api/notifications';
 import { useAuth, usePermissions } from '../context/AuthContext';
 import { useOrders } from '../context/OrdersContext';
 import { Dashboard, SalesReport } from '../types';
+import LiveOrders from '../components/LiveOrders';
 import NotificationsScreen from './NotificationsScreen';
 import { formatMoney } from '../utils/money';
 import { changeText, todayYmd } from '../utils/salesDates';
@@ -56,7 +57,7 @@ export default function HomeScreen({
 }) {
   const { user } = useAuth();
   const { can, isOwner } = usePermissions();
-  const { orders, newOrders, refresh } = useOrders();
+  const { orders, refresh } = useOrders();
   const { profile, busy, reload, toggle } = useOnlineStatus();
   const [day, setDay] = useState<SalesReport | null>(null);
   const [week, setWeek] = useState<SalesReport | null>(null);
@@ -185,15 +186,7 @@ export default function HomeScreen({
         </Pressable>
       </View>
 
-      {newOrders.length > 0 && (
-        <Pressable onPress={onGoOrders} style={styles.newCard}>
-          <View style={styles.newDot} />
-          <Text style={styles.newText}>
-            {newOrders.length === 1 ? '1 new order is waiting' : `${newOrders.length} new orders are waiting`}
-          </Text>
-          <Text style={styles.newLink}>View</Text>
-        </Pressable>
-      )}
+      <LiveOrders onOpenOrder={onOpenOrder} onSeeAll={onGoOrders} />
 
       <Text style={styles.section}>Today’s Overview</Text>
       <View style={styles.grid}>

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, BackHandler, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
@@ -31,7 +31,6 @@ import AgreementScreen from './src/screens/AgreementScreen';
 import ItemSheet from './src/components/ItemSheet';
 import CategorySheet from './src/components/CategorySheet';
 import { MenuSheets, MenuSheetsContext } from './src/context/MenuSheetsContext';
-import TakeoverScreen from './src/screens/TakeoverScreen';
 import { colors, fonts } from './src/theme';
 import { MenuItem } from './src/types';
 import VerificationPendingScreen from './src/screens/VerificationPendingScreen';
@@ -50,7 +49,7 @@ function Shell() {
   const [itemSheet, setItemSheet] = useState<{ item?: MenuItem } | null>(null);
   const [categorySheetOpen, setCategorySheetOpen] = useState(false);
   const [menuVersion, setMenuVersion] = useState(0);
-  const { alertOrder, newOrders } = useOrders();
+  const { newOrders, ackedIds, alarmRinging, acknowledge } = useOrders();
   const { can } = usePermissions();
   const hiddenTabs: Tab[] = can('reports') ? [] : ['reports'];
   // If the person's role loses Reports while it is open, go back Home.
@@ -98,12 +97,8 @@ function Shell() {
     return () => sub.remove();
   }, []);
 
-  // The takeover waits while an order's detail is open (the flatboard's rule).
-  const takeover = alertOrder && openOrderId === null ? alertOrder : null;
-
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (takeover) return true; // an unanswered order can't be dismissed
       if (categorySheetOpen) {
         setCategorySheetOpen(false);
         return true;
@@ -123,16 +118,12 @@ function Shell() {
       return false;
     });
     return () => sub.remove();
-  }, [takeover, openOrderId, itemSheet, categorySheetOpen, tab]);
+  }, [openOrderId, itemSheet, categorySheetOpen, tab]);
 
-  if (takeover) {
-    return (
-      <>
-        <StatusBar style="light" />
-        <TakeoverScreen key={takeover.id} order={takeover} />
-      </>
-    );
-  }
+  // Opening a new order to look at it counts as seeing it: the alarm stops (accept/reject still decides it).
+  useEffect(() => {
+    if (openOrderId !== null && newOrders.some((o) => o.id === openOrderId) && !ackedIds.has(openOrderId)) acknowledge(openOrderId);
+  }, [openOrderId, newOrders, ackedIds, acknowledge]);
 
   if (openOrderId !== null) {
     return (
@@ -148,6 +139,13 @@ function Shell() {
       <StatusBar style="dark" />
       <MenuSheetsContext.Provider value={menuSheets}>
         <SafeAreaView style={styles.flex} edges={['top']}>
+          {alarmRinging && tab !== 'home' && newOrders[0] && (
+            <Pressable style={styles.alarmBar} onPress={() => setOpenOrderId(newOrders[0].id)}>
+              <Text style={styles.alarmBarText}>
+                {newOrders.length > 1 ? `${newOrders.length} new orders waiting` : 'New order waiting'} — tap to open
+              </Text>
+            </Pressable>
+          )}
           {tab === 'home' && <HomeScreen onOpenAccount={openAccount} onGoOrders={() => changeTab('orders')} onOpenOrder={setOpenOrderId} />}
           {tab === 'orders' && <OrdersScreen onOpenOrder={setOpenOrderId} />}
           {tab === 'reports' && can('reports') && (
@@ -292,5 +290,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   root: { flex: 1, backgroundColor: colors.surface },
   center: { alignItems: 'center', justifyContent: 'center' },
+  alarmBar: { marginHorizontal: 16, marginTop: 6, paddingVertical: 10, borderRadius: 12, backgroundColor: '#B23B3B', alignItems: 'center' },
+  alarmBarText: { fontFamily: fonts.bodyExtraBold, fontSize: 13, color: '#FFFFFF' },
   title: { paddingHorizontal: 20, paddingTop: 18, paddingBottom: 10, fontFamily: fonts.heading, fontSize: 20, letterSpacing: -0.5, color: colors.ink },
 });

@@ -11,11 +11,10 @@ import { Order } from '../types';
 import { confirmReject, showError } from '../utils/actions';
 import { useTick } from '../utils/orderFormat';
 
-type Segment = 'new' | 'preparing' | 'ready' | 'history';
+type Segment = 'live' | 'ready' | 'history';
 
 const EMPTY_TEXT: Record<Segment, string> = {
-  new: 'No new orders. We’ll alert you the moment one arrives.',
-  preparing: 'Nothing is being prepared right now.',
+  live: 'No live orders. We’ll alert you the moment one arrives.',
   ready: 'No orders waiting to be collected.',
   history: 'Nothing here yet.',
 };
@@ -29,20 +28,23 @@ function matches(o: Order, q: string): boolean {
 
 export default function OrdersScreen({ onOpenOrder }: { onOpenOrder: (id: number) => void }) {
   const { orders, loading, loadError, newOrders, historyOrders, refresh, accept, reject, markPreparing, markOrderReady } = useOrders();
-  const [segment, setSegment] = useState<Segment>('new');
+  const [segment, setSegment] = useState<Segment>('live');
   const [busyId, setBusyId] = useState<number | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState('');
   useTick();
 
-  // Preparing: accepted and not yet marked ready. Ready: marked ready, or already with the rider but not delivered.
-  const preparing = useMemo(() => orders.filter((o) => o.status === 'accepted' && !o.readyAt), [orders]);
+  // Live: new orders waiting for an answer (oldest first, the most urgent), then the ones being prepared (accepted, not yet marked ready).
+  // Ready: marked ready, or already with the rider but not delivered.
+  const live = useMemo(() => {
+    const waiting = [...newOrders].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+    return [...waiting, ...orders.filter((o) => o.status === 'accepted' && !o.readyAt)];
+  }, [orders, newOrders]);
   const ready = useMemo(() => orders.filter((o) => (o.status === 'accepted' && !!o.readyAt) || o.status === 'picked_up' || o.status === 'on_the_way'), [orders]);
 
   const tabs: { key: Segment; label: string; count: number | null; list: Order[] }[] = [
-    { key: 'new', label: 'New', count: newOrders.length, list: newOrders },
-    { key: 'preparing', label: 'Preparing', count: preparing.length, list: preparing },
+    { key: 'live', label: 'Live Orders', count: live.length, list: live },
     { key: 'ready', label: 'Ready', count: ready.length, list: ready },
     { key: 'history', label: 'History', count: null, list: historyOrders },
   ];
@@ -102,7 +104,7 @@ export default function OrdersScreen({ onOpenOrder }: { onOpenOrder: (id: number
           return (
             <Pressable key={t.key} onPress={() => setSegment(t.key)} style={[styles.segment, on && styles.segmentOn]}>
               <Text style={[styles.segmentText, on && styles.segmentTextOn]}>{t.count == null ? t.label : `${t.label} (${t.count})`}</Text>
-              {t.key === 'new' && t.count! > 0 && !on && <View style={styles.dot} />}
+              {t.key === 'live' && newOrders.length > 0 && !on && <View style={styles.dot} />}
             </Pressable>
           );
         })}
